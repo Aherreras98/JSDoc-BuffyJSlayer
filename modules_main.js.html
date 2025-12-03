@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: modules/main.js</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: modules/main.js</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import { Jugador } from './jugador.js';
+import { Mercado } from './mercado.js';
+import { Enemigo, Jefe } from './enemigo.js';
+import { RAREZA } from '../../constants.js';
+import { combatir } from './batalla.js';
+import { obtenerRango } from './ranking.js';
+
+const jugador = new Jugador("Buffy", "src/img/buffy.png");
+
+const mercado = new Mercado();
+
+const enemigos = [
+    new Enemigo("Spike", "src/img/spike.png", 10, 50),
+    new Enemigo("Demonio", "src/img/demon.png", 20, 80),
+    new Jefe("Willow Oscura", "src/img/willow.png", 35, 150, 1.5)
+];
+
+let indiceBatalla = 0;
+
+/**
+ * Inicializa la lógica principal del juego al cargar el DOM.
+ * Aplica ofertas aleatorias y configura los eventos iniciales.
+ */
+document.addEventListener('DOMContentLoaded', () => {
+    const rarezas = Object.values(RAREZA);
+    const azar = rarezas[Math.floor(Math.random() * rarezas.length)];
+    mercado.aplicarOferta(azar, 20); 
+
+    actualizarPerfil();
+    pintarMercado();
+    configurarNavegacion();
+    configurarBotonBatalla(); 
+});
+
+/**
+ * Actualiza la interfaz del perfil del jugador (Escena 1).
+ * Crea el elemento HTML si no existe o actualiza sus valores.
+ * @returns {void}
+ */
+function actualizarPerfil() {
+    const contenedor = document.querySelector('#scene-1');
+    let infoDiv = document.getElementById('player-info-card');
+    
+    if (!infoDiv) {
+        infoDiv = document.createElement('div');
+        infoDiv.id = 'player-info-card';
+        infoDiv.className = 'card';
+        contenedor.insertBefore(infoDiv, contenedor.querySelector('.btn-next'));
+    }
+
+    infoDiv.innerHTML = `
+        &lt;h3 class="profile-name">${jugador.nombre}&lt;/h3>
+        &lt;img src="${jugador.avatar}" alt="${jugador.nombre}" class="profile-avatar">
+        
+        &lt;div class="stats-grid-4">
+            &lt;div class="stat-box">
+                &lt;span class="stat-icon">❤️&lt;/span>
+                &lt;p class="stat-value">Vida: ${jugador.vidaBase}&lt;/p>
+            &lt;/div>
+            &lt;div class="stat-box">
+                &lt;span class="stat-icon">⚔️&lt;/span>
+                &lt;p class="stat-value">ATQ: ${jugador.obtenerAtaqueTotal()}&lt;/p>
+            &lt;/div>
+            &lt;div class="stat-box">
+                &lt;span class="stat-icon">🛡️&lt;/span>
+                &lt;p class="stat-value">DEF: ${jugador.obtenerDefensaTotal()}&lt;/p>
+            &lt;/div>
+            &lt;div class="stat-box">
+                &lt;span class="stat-icon">⭐&lt;/span>
+                &lt;p class="stat-value">Pts: ${jugador.puntos}&lt;/p>
+            &lt;/div>
+        &lt;/div>
+    `;
+}
+
+/**
+ * Renderiza la cuadrícula de productos del mercado (Escena 2).
+ * Gestiona la lógica de botones "Añadir" y "Retirar" y sus eventos.
+ * @returns {void}
+ */
+function pintarMercado() {
+    const grid = document.getElementById('market-grid');
+    grid.innerHTML = '';
+    
+    actualizarInventario();
+
+    mercado.productos.forEach(prod => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        
+        const enInventario = jugador.inventario.some(i => i.nombre === prod.nombre);
+        if (enInventario) card.classList.add('bought');
+        
+        card.innerHTML = `
+            &lt;img src="${prod.imagen}" alt="${prod.nombre}">
+            &lt;h3>${prod.nombre}&lt;/h3>
+            &lt;p>${prod.rareza} | ${prod.tipo}&lt;/p> &lt;p class="price">${prod.obtenerPrecioFormateado()}&lt;/p> &lt;button class="btn-shop">${enInventario ? "Retirar" : "Añadir"}&lt;/button>
+        `;
+
+        const btn = card.querySelector('.btn-shop');
+        btn.addEventListener('click', () => {
+            if (btn.textContent === "Añadir") {
+                if (jugador.inventario.length >= 5) {
+                    alert("¡Mochila llena! Máximo 5 objetos.");
+                    return;
+                }
+                jugador.anadirItem(prod);
+                btn.classList.add('btn-animado');
+                setTimeout(() => btn.classList.remove('btn-animado'), 500);
+                
+                card.classList.add('bought'); 
+                btn.textContent = "Retirar";
+            } else {
+                const index = jugador.inventario.findIndex(i => i.nombre === prod.nombre);
+                if (index > -1) {
+                    jugador.inventario.splice(index, 1);
+                }
+                card.classList.remove('bought');
+                btn.textContent = "Añadir";
+            }
+            actualizarInventario();
+            actualizarPerfil();
+        });
+        grid.appendChild(card);
+    });
+}
+
+/**
+ * Muestra el inventario pequeño de 5 slots en la parte inferior (Escena 2).
+ * @returns {void}
+ */
+function actualizarInventario() {
+    const container = document.getElementById('inventory-grid');
+    if (!container) return;
+    container.innerHTML = '';
+
+    for (let i = 0; i &lt; 5; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'inventory-slot';
+        
+        if (jugador.inventario[i]) {
+            slot.classList.add('filled');
+            slot.innerHTML = `&lt;img src="${jugador.inventario[i].imagen}" alt="item">`;
+        }
+        container.appendChild(slot);
+    }
+}
+
+/**
+ * Renderiza el inventario completo y calcula estadísticas finales (Escena 3).
+ * Actualiza los elementos DOM de ataque, defensa y vida total.
+ * @returns {void}
+ */
+function pintarInventario() {
+    const grid = document.getElementById('full-inventory-grid');
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    
+    jugador.inventario.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.innerHTML = `
+            &lt;img src="${item.imagen}" alt="${item.nombre}">
+            &lt;h3>${item.nombre}&lt;/h3>
+            &lt;p>${item.rareza}&lt;/p>
+            &lt;small>${item.tipo}&lt;/small>
+        `;
+        grid.appendChild(div);
+    });
+    
+    document.getElementById('final-atk').textContent = jugador.obtenerAtaqueTotal();
+    document.getElementById('final-def').textContent = jugador.obtenerDefensaTotal();
+    document.getElementById('final-hp').textContent = jugador.vidaActual;
+}
+
+/**
+ * Genera las tarjetas de los enemigos disponibles (Escena 4).
+ * Diferencia visualmente si el enemigo es un Jefe.
+ * @returns {void}
+ */
+function pintarEnemigos() {
+    const grid = document.getElementById('enemies-grid');
+    grid.innerHTML = '';
+    
+    enemigos.forEach(enemigo => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        
+        if (enemigo instanceof Jefe) {
+            card.classList.add('is-boss');
+        }
+        
+        let extra = enemigo instanceof Jefe ? `&lt;br>&lt;span class="boss-label">JEFE FINAL&lt;/span>` : '';
+        
+        card.innerHTML = `
+            &lt;img src="${enemigo.imagen}" alt="${enemigo.nombre}">
+            &lt;h3>${enemigo.nombre}&lt;/h3>${extra}
+            &lt;p>ATQ: ${enemigo.ataque} | HP: ${enemigo.vida}&lt;/p>
+        `;
+        grid.appendChild(card);
+    });
+}
+
+/**
+ * Configura los eventos de clic en los botones de navegación.
+ * Gestiona el cambio de escenas y actualizaciones de interfaz.
+ * @returns {void}
+ */
+function configurarNavegacion() {
+    document.querySelectorAll('.btn-next').forEach(boton => {
+        if (!boton.hasAttribute('data-to')) return;
+
+        boton.addEventListener('click', (e) => {
+            const idDestino = e.target.getAttribute('data-to');
+            
+            if (idDestino !== 'scene-1') {
+                document.body.classList.add('hide-ui');
+            } else {
+                document.body.classList.remove('hide-ui');
+            }
+
+            if (idDestino === 'scene-3') {
+                jugador.vidaActual = jugador.obtenerVidaTotal(); 
+                pintarInventario();
+            }
+            if (idDestino === 'scene-4') pintarEnemigos();
+            if (idDestino === 'scene-5') {
+                mostrarEscena(idDestino);
+                setTimeout(() => prepararBatalla(), 50);
+                return;
+            }
+
+            mostrarEscena(idDestino);
+        });
+    });
+}
+
+/**
+ * Añade funcionalidad al botón para avanzar al siguiente combate.
+ * @returns {void}
+ */
+function configurarBotonBatalla() {
+    const btnNext = document.getElementById('btn-next-battle');
+    if (btnNext) {
+        btnNext.addEventListener('click', () => {
+            indiceBatalla++;
+            prepararBatalla();
+        });
+    }
+}
+
+/**
+ * Muestra una escena específica y oculta las demás.
+ * @param {string} id - ID del elemento HTML de la escena.
+ * @returns {void}
+ */
+function mostrarEscena(id) {
+    document.querySelectorAll('.scene').forEach(sc => sc.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+}
+
+/**
+ * Gestiona la lógica de un turno de batalla y su visualización (Escena 5).
+ * Llama a la función 'combatir' importada y actualiza el DOM con el resultado.
+ * Si es el último enemigo, llama a finJuego().
+ * @returns {void}
+ */
+function prepararBatalla() {
+    if (indiceBatalla >= enemigos.length) {
+        finJuego();
+        return;
+    }
+    
+    const enemigo = enemigos[indiceBatalla];
+    const arena = document.querySelector('.battle-arena');
+    const resultadoTexto = document.getElementById('battle-result');
+    const btnNext = document.getElementById('btn-next-battle');
+
+    btnNext.classList.add('hidden');
+    resultadoTexto.innerHTML = '¡Combatiendo!';
+    
+    arena.classList.add('start-anim');
+
+    arena.innerHTML = `
+        &lt;div class="lado-jugador">
+            &lt;img src="${jugador.avatar}" class="fighter-img" alt="Tú"> 
+            &lt;h3>${jugador.nombre}&lt;/h3>
+            &lt;p>HP: ${jugador.vidaActual}&lt;/p>
+        &lt;/div>
+        &lt;div class="lado-enemigo">
+            &lt;img src="${enemigo.imagen}" class="fighter-img" alt="Enemigo"> 
+            &lt;h3>${enemigo.nombre}&lt;/h3>
+            &lt;p>HP: ${enemigo.vida}&lt;/p>
+        &lt;/div>
+    `;
+
+    void arena.offsetWidth;
+
+    setTimeout(() => {
+        arena.classList.remove('start-anim');
+    }, 50);
+
+    setTimeout(() => {
+        const resultado = combatir(jugador, enemigo);
+        
+        if (resultado.ganador === jugador) {
+            jugador.sumarPuntos(resultado.puntos);
+            resultadoTexto.innerHTML = `&lt;span class="result-victory">¡Victoria! +${resultado.puntos} pts&lt;/span>`;
+        } else {
+            resultadoTexto.innerHTML = `&lt;span class="result-defeat">Derrota... (HP: 0)&lt;/span>`;
+        }
+        
+        const hpText = arena.querySelector('.lado-jugador p');
+        if(hpText) hpText.innerText = `HP: ${jugador.vidaActual}`;
+        
+        btnNext.classList.remove('hidden');
+        
+    }, 1500);
+}
+
+/**
+ * Muestra la pantalla final con el rango obtenido (Escena 6).
+ * Lanza confeti si el jugador ha ganado.
+ * @returns {void}
+ */
+function finJuego() {
+    mostrarEscena('scene-6');
+    const rango = obtenerRango(jugador.puntos);
+    document.getElementById('final-rank').innerHTML = `
+        Rango: &lt;strong class="rank-text">${rango}&lt;/strong>
+        &lt;br>Puntos: ${jugador.puntos}
+    `;
+
+    if (window.confetti) {
+        window.confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+    }
+}</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="Enemigo.html">Enemigo</a></li><li><a href="Jefe.html">Jefe</a></li><li><a href="Jugador.html">Jugador</a></li><li><a href="Producto.html">Producto</a></li></ul><h3>Global</h3><ul><li><a href="global.html#actualizarInventario">actualizarInventario</a></li><li><a href="global.html#actualizarPerfil">actualizarPerfil</a></li><li><a href="global.html#combatir">combatir</a></li><li><a href="global.html#configurarBotonBatalla">configurarBotonBatalla</a></li><li><a href="global.html#configurarNavegacion">configurarNavegacion</a></li><li><a href="global.html#finJuego">finJuego</a></li><li><a href="global.html#formatearPrecio">formatearPrecio</a></li><li><a href="global.html#mostrarEscena">mostrarEscena</a></li><li><a href="global.html#obtenerRango">obtenerRango</a></li><li><a href="global.html#pintarEnemigos">pintarEnemigos</a></li><li><a href="global.html#pintarInventario">pintarInventario</a></li><li><a href="global.html#pintarMercado">pintarMercado</a></li><li><a href="global.html#prepararBatalla">prepararBatalla</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Dec 03 2025 19:49:32 GMT+0100 (hora estándar de Europa central)
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>
